@@ -10,7 +10,7 @@ const csvText=rows=>rows.map(r=>r.map(v=>{v=v==null?'':String(v);return/[",\n]/.
 /* ---- PDF bills (jsPDF + AutoTable, loaded on first use) ---- */
 let DL=null;
 /* inside Claude the downloads capability saves files; on any normal web host (e.g. GitHub Pages) the browser downloads them directly */
-const nativeDL={save:async({filename,data})=>{const blob=data instanceof Blob?data:new Blob([data],{type:filename.endsWith('.pdf')?'application/pdf':'text/csv'});const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);return{status:'saved'}}};
+const nativeDL={save:async({filename,data})=>{const blob=data instanceof Blob?data:new Blob([data],{type:filename.endsWith('.pdf')?'application/pdf':filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv'});const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);return{status:'saved'}}};
 if(typeof window.claude?.use==='function'){try{window.claude.use('downloads').then(d=>{DL=d},()=>{})}catch(e){}}else DL=nativeDL;
 const loadJs=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load the PDF library. Check the connection.'));document.head.appendChild(s)});
 let pdfLib=null;const pdfReady=()=>pdfLib||(pdfLib=loadJs('https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js').then(()=>loadJs('https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.min.js')).catch(e=>{pdfLib=null;throw e}));
@@ -69,6 +69,60 @@ const savePdf=async(k,no)=>{if(!DL)return toast('Saving files works when you are
   catch(e){if(e?.code==='declined')return;toast(e?.code==='unavailable'||e?.code==='not_granted'?'Downloads are not available in this view':'Could not make the PDF: '+(e?.message||e),1)}};
 const saveCsv=async()=>{if(!DL)return toast('Saving files works when you are signed in to Claude. Use Copy as CSV instead.',1);
   try{await DL.save({filename:`${UI.rep}-${UI.rf}-to-${UI.rt}.csv`,data:csvText(UI.csv||[])});toast('CSV saved')}catch(e){if(e?.code!=='declined')toast('Could not save: '+(e?.message||e?.code),1)}};
+/* ---- Excel export: writes live data into excel/template.xlsx (values only; every total stays an Excel formula) ---- */
+let zipLib=null;const zipReady=()=>zipLib||(zipLib=loadJs('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js').catch(e=>{zipLib=null;throw e}));
+const XNS='http://schemas.openxmlformats.org/spreadsheetml/2006/main',RNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const XL_CAP={coll:2000,bills:2000,claims:200};
+const xlDate=s=>{if(!s)return null;const[y,m,d]=String(s).slice(0,10).split('-').map(Number);return(Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5};
+const colNum=c=>[...c].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0);
+const XL_DEPT={OP:'OPD',ER:'Emergency',DX:'Diagnostics',PH:'Pharmacy',IP:'In-patient'};
+const xlPayer=b=>{if(b.type!=='IP')return b.credit?'Corporate':'Self pay';const a=admOf(b.admNo);const c=a&&a.claim&&claimOf(a.claim);return c?(c.kind==='Scheme'?'Government scheme':'Insurance / TPA'):a&&a.corp?'Corporate':'Self pay'};
+const xlRows=()=>{
+  const who=(u,b)=>pname(u)||b?.walk?.name||'Walk-in';
+  const dept=x=>x.admNo?'In-patient':XL_DEPT[billOf(x.billNo)?.type]||'OPD';
+  const key=x=>x.date+' '+x.time+' '+x.no;
+  const coll=[...S.receipts.map(r=>({...r})),...S.refunds.map(r=>({...r,kind:'Refund'}))].sort((a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0)
+    .map(r=>[xlDate(r.date),r.time,r.no,r.uhid||'',who(r.uhid,billOf(r.billNo)),dept(r),r.kind,r.mode,r.ref||'',r2(r.amount),undefined,r.user,r.admNo||r.billNo||'']);
+  const bills=S.bills.slice().sort((a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0)
+    .map(b=>[xlDate(b.date),b.time,b.no,b.uhid||'',who(b.uhid,b),XL_DEPT[b.type],xlPayer(b),r2(b.gross),r2(b.disc),r2(sum(b.returns,x=>x.amt)),undefined,b.status==='Cancelled'?'Cancelled':'Active',b.user]);
+  const claims=S.claims.map(c=>{const a=admOf(c.admNo);const st=c.settled;
+    return[c.no,pname(c.uhid),c.uhid,c.insurer,c.tpa,xlDate(a?.date),a&&a.status!=='Admitted'?xlDate(a.dischargeDate):null,xlDate(c.sent),c.claimed!=null?r2(c.claimed):null,c.finalApproved!=null?r2(c.finalApproved):null,c.status,st?xlDate(st.date):null,st?r2(st.amt):null,st?r2(st.tds):null,st?r2(st.disallow):null,undefined,undefined,undefined,
+      `${c.kind==='Scheme'?'Package '+c.pkg+'; ':''}requested ${r2(c.requested)}; approved ${r2(c.approved)}${st&&st.utr?'; '+st.utr:''}`]});
+  return{coll,bills,claims}};
+const sheetWriter=doc=>{const sd=doc.getElementsByTagNameNS(XNS,'sheetData')[0];const rows=new Map();for(const r of [...sd.getElementsByTagNameNS(XNS,'row')])rows.set(+r.getAttribute('r'),r);
+  const getRow=n=>{let r=rows.get(n);if(r)return r;r=doc.createElementNS(XNS,'row');r.setAttribute('r',String(n));let next=null,nk=Infinity;for(const[k,el]of rows)if(k>n&&k<nk){nk=k;next=el}sd.insertBefore(r,next);rows.set(n,r);return r};
+  return(ref,v)=>{const m=/^([A-Z]+)(\d+)$/.exec(ref);const row=getRow(+m[2]);let c=null,next=null;
+    for(const x of [...row.getElementsByTagNameNS(XNS,'c')]){const cr=x.getAttribute('r');if(cr===ref){c=x;break}if(!next&&colNum(cr.replace(/\d+/,''))>colNum(m[1]))next=x}
+    if(!c){c=doc.createElementNS(XNS,'c');c.setAttribute('r',ref);row.insertBefore(c,next)}
+    if(c.getElementsByTagNameNS(XNS,'f').length)throw new Error('Template cell '+ref+' holds a formula; export stopped.');
+    while(c.firstChild)c.removeChild(c.firstChild);c.removeAttribute('t');
+    if(v==null||v==='')return;
+    if(typeof v==='number'){if(!isFinite(v))throw new Error('Invalid number for '+ref);const e=doc.createElementNS(XNS,'v');e.textContent=String(v);c.appendChild(e)}
+    else{c.setAttribute('t','inlineStr');const is=doc.createElementNS(XNS,'is'),t=doc.createElementNS(XNS,'t');t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');t.textContent=String(v);is.appendChild(t);c.appendChild(is)}}};
+const COLS='ABCDEFGHIJKLMNOPQRS';
+const buildXlsx=async()=>{
+  const d=xlRows();
+  if(d.coll.length>XL_CAP.coll||d.bills.length>XL_CAP.bills||d.claims.length>XL_CAP.claims)throw new Error(`Too much data for one workbook (limits: ${XL_CAP.coll} receipts and refunds, ${XL_CAP.bills} bills, ${XL_CAP.claims} claims). Nothing was exported, so no rows are missing.`);
+  await zipReady();const res=await fetch('excel/template.xlsx');if(!res.ok)throw new Error('Could not load the workbook template');
+  const zip=await window.JSZip.loadAsync(await res.arrayBuffer());const P=new DOMParser();
+  const wd=P.parseFromString(await zip.file('xl/workbook.xml').async('string'),'application/xml');const rd=P.parseFromString(await zip.file('xl/_rels/workbook.xml.rels').async('string'),'application/xml');
+  const rel={};for(const r of [...rd.getElementsByTagName('Relationship')])rel[r.getAttribute('Id')]=r.getAttribute('Target');
+  const path={};for(const s of [...wd.getElementsByTagNameNS(XNS,'sheet')]){const t=rel[s.getAttributeNS(RNS,'id')];path[s.getAttribute('name')]=t.startsWith('/')?t.slice(1):'xl/'+t}
+  const edit=async(name,fn)=>{const p=path[name];if(!p)throw new Error('Template is missing the sheet '+name);const doc=P.parseFromString(await zip.file(p).async('string'),'application/xml');fn(sheetWriter(doc));zip.file(p,new XMLSerializer().serializeToString(doc))};
+  const grid=(put,rows,first)=>rows.forEach((row,i)=>row.forEach((v,j)=>{if(v!==undefined)put(COLS[j]+(first+i),v)}));
+  await edit('Daily Collection',put=>grid(put,d.coll,5));
+  await edit('Bill Register',put=>grid(put,d.bills,5));
+  await edit('TPA Claims Tracker',put=>grid(put,d.claims,7));
+  const t=today();const sh=S.shifts.filter(s=>s.date===t);
+  await edit('Day-End Reconciliation',put=>{put('B4',xlDate(t));put('B5',r2(sum(sh,s=>s.float)));put('B6',[...new Set(sh.map(s=>s.user))].join(', '));
+    if(sh.length&&sh.every(s=>s.status==='Closed'&&s.denoms))DENOMS.forEach((dn,i)=>put('B'+(18+i),sum(sh,s=>num(s.denoms[dn]))));
+    put('B29',sh.map(s=>s.remarks).filter(Boolean).join(' | '))});
+  await edit('MIS Summary',put=>put('B4',xlDate(t.slice(0,8)+'01')));
+  await edit('Read me',put=>put('B19',`${fmtD(t)} ${nowT()} by ${S.user.name} – ${d.coll.length} receipts and refunds, ${d.bills.length} bills, ${d.claims.length} claims`));
+  return{buf:await zip.generateAsync({type:'arraybuffer',compression:'DEFLATE'}),d}};
+const saveXlsx=async()=>{if(!DL)return toast('Saving files works when you are signed in to Claude, or on the GitHub site.',1);
+  try{toast('Building the Excel workbook…');const {buf,d}=await buildXlsx();await DL.save({filename:`hospital-billing-workbook-${today()}.xlsx`,data:buf});log('Excel workbook exported','',`${d.coll.length} receipts/refunds, ${d.bills.length} bills, ${d.claims.length} claims`);save();toast('Excel workbook saved')}
+  catch(e){if(e?.code==='declined')return;toast('Excel export stopped: '+(e?.message||e?.code||e),1)}};
 const requireShift=()=>{if(curShift())return true;openM('Open a cash shift first',`<p>Money can only be received or refunded inside an open cash shift for ${esc(S.user.name)}.</p><form data-form="shiftOpen">${field('Opening float (₹)',`<input name="float" type="number" min="0" value="2000">`)}<button class="pri">Open shift</button></form>`);return false};
 const needSup=()=>sup()||toast(supNote,1);
 const commit=(m)=>{save();render();if(m)toast(m)};
@@ -166,6 +220,7 @@ const A={
   reset:()=>{UI.mref=null;openM('Reset to sample data',`<p>This replaces everything in this browser with fresh sample data. Copy a backup first if you want to keep your entries.</p><div class="btnrow"><button type="button" class="warn" data-act="reset-yes">Reset now</button><button type="button" class="ghost" data-act="close">Keep my data</button></div>`)},
   pdf:({k,no})=>savePdf(k,no),
   'save-csv':()=>saveCsv(),
+  xlsx:()=>saveXlsx(),
   cinv:({no})=>showInv(no),
   'cinv-list':({c})=>{const co=corpOf(c);const u=unbilled(c);UI.mref=null;openM('Invoice '+esc(co.name),`<p>${u.length} credit bills, total <b>${money(sum(u,b=>b.credit.amt))}</b>. Raising the invoice locks these bills; due in ${co.days} days.</p>${table(['Bill','Date','Patient','#Credit'],u.map(b=>`<tr>${td(b.no)}${td(fmtD(b.date))}${td(esc(pname(b.uhid)))}${td(money(b.credit.amt),1)}</tr>`),{cls:''})}<div class="btnrow"><button type="button" class="pri" data-act="cinv-raise" data-c="${c}">Raise invoice</button></div>`)},
   'cinv-raise':({c})=>{const i=raiseInvoice(c);save();render();showInv(i.no);toast('Invoice '+i.no+' raised')},

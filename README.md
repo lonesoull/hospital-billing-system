@@ -42,9 +42,17 @@ It opens with sample patients, bills, admissions and claims, so every screen can
 
 Switch the role at the top to **Billing Supervisor** to approve refunds, cancellations and large discounts.
 
-## Excel workbook
+## Excel workbook (filled from the system)
 
-[`excel/Hospital-Billing-Desk-Workbook.xlsx`](excel/Hospital-Billing-Desk-Workbook.xlsx) is a companion workbook for a billing counter: daily collection register, bill register (billed revenue), day-end reconciliation with denomination count and settlement matching, TPA / scheme claims tracker with receivable ageing, and a monthly MIS summary with charts, including billed revenue vs collection by department and payer. All figures are live formulas (SUMIFS, COUNTIFS, EOMONTH, data validation, conditional formatting).
+**Reports & MIS → Download Excel workbook** exports the live data into an Excel workbook built on [`excel/template.xlsx`](excel/template.xlsx):
+
+- **Daily Collection:** every receipt and refund
+- **Bill Register:** every bill with gross, discount, returns and net, cancelled bills marked
+- **Day-End Reconciliation:** expected collection by payment mode for today, the cash count from the closed shift, and yellow cells for card / UPI / cheque / online settlement figures
+- **TPA Claims Tracker:** every insurance and scheme claim with receivable and ageing
+- **MIS Summary:** collection by mode, billed vs collected by department and payer, claims receivable, daily trend and charts
+
+The export writes values only; every total is an Excel formula (SUMIFS, COUNTIFS, EOMONTH), so the workbook can be checked and extended in Excel. If the data is ever larger than the template's capacity (2,000 receipts, 2,000 bills, 200 claims), the export stops instead of leaving rows out. [`excel/Hospital-Billing-Workbook-sample.xlsx`](excel/Hospital-Billing-Workbook-sample.xlsx) is an export of the sample data. `excel/build_template.py` rebuilds the template.
 
 ## Notes
 
@@ -64,7 +72,7 @@ src/p2.js       screens
 src/p3.js       actions, forms, PDF export, routing
 build.sh        joins src/*.js into app.js
 docs/           screenshots
-excel/          companion Excel workbook
+excel/          Excel template, its build script and a sample export
 ```
 
 After editing anything in `src/`, run `./build.sh`.
