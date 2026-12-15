@@ -826,8 +826,10 @@ const COLS='ABCDEFGHIJKLMNOPQRS';
 const buildXlsx=async()=>{
   const d=xlRows();
   if(d.coll.length>XL_CAP.coll||d.bills.length>XL_CAP.bills||d.claims.length>XL_CAP.claims)throw new Error(`Too much data for one workbook (limits: ${XL_CAP.coll} receipts and refunds, ${XL_CAP.bills} bills, ${XL_CAP.claims} claims). Nothing was exported, so no rows are missing.`);
-  await zipReady();const res=await fetch('excel/template.xlsx');if(!res.ok)throw new Error('Could not load the workbook template');
-  const zip=await window.JSZip.loadAsync(await res.arrayBuffer());const P=new DOMParser();
+  await zipReady();let tpl=null;
+  try{const res=await fetch('excel/template.xlsx');if(res.ok)tpl=await res.arrayBuffer()}catch(e){}
+  if(!tpl){const res=await fetch('excel/template.b64.txt');if(!res.ok)throw new Error('Could not load the workbook template');tpl=Uint8Array.from(atob((await res.text()).trim()),ch=>ch.charCodeAt(0)).buffer}
+  const zip=await window.JSZip.loadAsync(tpl);const P=new DOMParser();
   const wd=P.parseFromString(await zip.file('xl/workbook.xml').async('string'),'application/xml');const rd=P.parseFromString(await zip.file('xl/_rels/workbook.xml.rels').async('string'),'application/xml');
   const rel={};for(const r of [...rd.getElementsByTagName('Relationship')])rel[r.getAttribute('Id')]=r.getAttribute('Target');
   const path={};for(const s of [...wd.getElementsByTagNameNS(XNS,'sheet')]){const t=rel[s.getAttributeNS(RNS,'id')];path[s.getAttribute('name')]=t.startsWith('/')?t.slice(1):'xl/'+t}
