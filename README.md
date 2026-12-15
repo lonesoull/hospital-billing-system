@@ -41,6 +41,10 @@ It opens with sample patients, bills, admissions and claims, so every screen can
 
 Switch the role at the top to **Billing Supervisor** to approve refunds, cancellations and large discounts.
 
+## Excel workbook
+
+[`excel/Hospital-Billing-Desk-Workbook.xlsx`](excel/Hospital-Billing-Desk-Workbook.xlsx) is a companion workbook for a billing counter: daily collection register, day-end reconciliation with denomination count and settlement matching, TPA / scheme claims tracker with receivable ageing, and a monthly MIS summary with charts. All figures are live formulas (SUMIFS, COUNTIFS, EOMONTH, data validation, conditional formatting).
+
 ## Notes
 
 - All patients, doctors, rates, package amounts and numbers are **fictional sample data** for practice.
@@ -59,6 +63,7 @@ src/p2.js       screens
 src/p3.js       actions, forms, PDF export, routing
 build.sh        joins src/*.js into app.js
 docs/           screenshots
+excel/          companion Excel workbook
 ```
 
 After editing anything in `src/`, run `./build.sh`.
