@@ -4,7 +4,7 @@ A working hospital billing system in the style of the billing module of a Hospit
 
 **Live demo:** https://lonesoull.github.io/hospital-billing-system/
 
-The live demo asks for an **access code** on each device (ask me for one). It opens with sample patients, bills, admissions and claims, so every screen can be tried straight away. Everything runs in the browser; nothing to install.
+It opens with sample patients, bills, admissions and claims, so every screen can be tried straight away. Everything runs in the browser; nothing to install and no sign-in.
 
 ![Billing desk dashboard with bed board](docs/dashboard.png)
 
@@ -45,7 +45,6 @@ Switch the role at the top to **Billing Supervisor** to approve refunds, cancell
 
 - All patients, doctors, rates, package amounts and numbers are **fictional sample data** for practice.
 - GST rates and HSN codes are editable per item and should be checked against the current GST notification.
-- Access codes are checked in the browser against SHA-256 fingerprints in `access.js`; the readable codes are not in this repository. This is a front door for a demo, not security for real patient data. Remove a line from `access.js` to revoke a code.
 - Data is stored in the visitor's own browser (localStorage). Use *Masters → Settings & backup* to copy or restore it, or reset to sample data.
 - Built with plain HTML, CSS and JavaScript. PDFs are generated in the browser with [jsPDF](https://github.com/parallax/jsPDF) and [jsPDF-AutoTable](https://github.com/simonbengtsson/jsPDF-AutoTable), loaded on first use.
 
@@ -55,7 +54,6 @@ Switch the role at the top to **Billing Supervisor** to approve refunds, cancell
 index.html      page shell
 style.css       styles (light and dark)
 app.js          built script loaded by the page
-access.js       access-code fingerprints
 src/p1.js       data model, billing, IP, claim and corporate logic, sample data
 src/p2.js       screens
 src/p3.js       actions, forms, PDF export, routing

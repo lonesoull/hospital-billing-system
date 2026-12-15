@@ -993,23 +993,6 @@ document.addEventListener('submit',e=>{const form=e.target;const f=F[form.datase
 dlg().addEventListener('close',()=>{UI.mref=null});
 window.addEventListener('hashchange',()=>{go();scrollTo(0,0)});
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
-/* ---- access gate: only on normal web hosting (GitHub Pages); inside Claude the page opens directly ---- */
-const ACC_KEY='hospital-billing-access';
-const sha=async s=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
-const normCode=c=>String(c).toUpperCase().replace(/[^A-Z0-9]/g,'');
-let who=null;
-const boot=()=>{S=load();if(!S){demo();save()}else{migrate();save()}
-  if(who){const sb=$('#signout');sb.hidden=false;sb.textContent='Sign out ('+who.label+')';if(!sessionStorage.getItem(ACC_KEY+'-logged')){log('Signed in with access code',who.label,'');save();try{sessionStorage.setItem(ACC_KEY+'-logged','1')}catch(e){}}}
-  go()};
-A.signout=()=>{try{localStorage.removeItem(ACC_KEY);sessionStorage.removeItem(ACC_KEY+'-logged')}catch(e){}location.reload()};
-const gate=()=>{$('#nav').hidden=true;$('.who').hidden=true;
-  $('#main').innerHTML=`<section class="panel" style="max-width:460px;margin:6vh auto"><h1>Sign in</h1><p class="mut">Enter the access code you were given to open the billing system on this device.</p><form id="gate">${field('Access code',`<input id="gcode" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX" required>`)}<button class="pri">Open billing desk</button><p id="gmsg" class="note bad" hidden></p></form></section>`;
-  $('#gate').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();const h=await sha(window.ACCESS.salt+normCode($('#gcode').value));const m=window.ACCESS.codes.find(x=>x.h===h);
-    if(!m){const g=$('#gmsg');g.hidden=false;g.textContent='That code is not valid. Check it and try again.';return}
-    who={h,label:m.label};try{localStorage.setItem(ACC_KEY,JSON.stringify(who))}catch(e){}$('#nav').hidden=false;$('.who').hidden=false;boot()});
-  $('#gcode').focus()};
-const startApp=()=>{if(typeof window.claude?.use==='function'||!window.ACCESS||!window.crypto?.subtle)return boot();
-  let t=null;try{t=JSON.parse(localStorage.getItem(ACC_KEY)||'null')}catch(e){}
-  const m=t&&window.ACCESS.codes.find(x=>x.h===t.h);if(m){who={h:t.h,label:m.label};return boot()}gate()};
-startApp();
+S=load();if(!S){demo();save()}else{migrate();save()}
+go();
 }
