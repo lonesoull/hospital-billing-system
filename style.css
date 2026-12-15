@@ -81,9 +81,9 @@ td.empty{color:var(--mut);text-align:center;padding:18px}
 tr.x td{text-decoration:line-through;color:var(--mut)}
 td input{min-height:36px;padding:4px 8px;width:80px}
 .tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:13px;font-weight:700;background:var(--soft);white-space:nowrap}
-.t-paid,.t-settled,.t-discharged,.t-closed,.t-final-approved{color:var(--ok)}
-.t-due,.t-query-raised,.t-enhancement-requested,.t-discharge-initiated,.t-final-bill,.t-final-bill-sent,.t-open{color:var(--warn)}
-.t-cancelled,.t-rejected,.t-expired{color:var(--bad)}
+.t-cleared,.t-within-target,.t-paid,.t-settled,.t-discharged,.t-closed,.t-final-approved{color:var(--ok)}
+.t-pending,.t-due,.t-query-raised,.t-enhancement-requested,.t-discharge-initiated,.t-final-bill,.t-final-bill-sent,.t-open{color:var(--warn)}
+.t-over-target,.t-cancelled,.t-rejected,.t-expired{color:var(--bad)}
 .t-approved,.t-admitted,.t-submitted{color:var(--navy2)}
 .bars{display:grid;gap:8px}
 .bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}

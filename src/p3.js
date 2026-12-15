@@ -147,8 +147,9 @@ const A={
   interim:({no})=>{const a=admOf(no);UI.mref=()=>openM(a.status==='Admitted'?'Interim bill':'Draft final bill',`<div class="btnrow"><button type="button" data-act="pdf" data-k="ip" data-no="${a.no}">Download PDF</button><button type="button" class="ghost" data-act="copy-doc">Copy bill text</button></div>${ipDoc(a,'interim')}`,1);UI.mref()},
   'view-final':({no})=>{const a=admOf(no);showBill(a.finalBill)},
   'init-dis':({no})=>{const a=admOf(no);initDischarge(a);commit('Discharge initiated – room charges stop today. Post any late charges, then raise the final bill.')},
-  'undo-dis':({no})=>{const a=admOf(no);a.status='Admitted';delete a.dischargeDate;log('Discharge reverted',a.no,'');commit('Back to admitted')},
-  final:({no})=>{const a=admOf(no);const cl=a.claim&&claimOf(a.claim);
+  dclr:({no,d})=>{const a=admOf(no);confirmDept(a,d);const n=pendingDepts(a).length;commit(n?`${d} cleared – ${n} department${n>1?'s':''} pending`:'All departments cleared – the final bill is unlocked')},
+  'undo-dis':({no})=>{const a=admOf(no);a.status='Admitted';delete a.dischargeDate;delete a.disT;a.dc={};log('Discharge reverted',a.no,'');commit('Back to admitted')},
+  final:({no})=>{const a=admOf(no);const cl=a.claim&&claimOf(a.claim);const pd=pendingDepts(a);if(pd.length)return toast('Waiting for department clearance: '+pd.join(', '),1);
     if(cl&&!['Final approved','Settled','Rejected'].includes(cl.status))return toast(`Record the insurer's final approval for ${cl.no} on the TPA desk first`,1);
     const b=finalBill(a);commit();showBill(b.no)},
   settle:({no})=>{const a=admOf(no);const c=ipCalc(a);UI.mref=null;
@@ -286,7 +287,7 @@ const F={
   corpAdd:f=>{if(!needSup())return;const code='CP'+(S.corps.length+1);S.corps.push({code,name:f.name.trim(),contact:f.contact.trim(),disc:num(f.disc),days:num(f.days)||30});log('Corporate added',code,f.name);commit('Corporate added')},
   pkgAdd:f=>{if(!needSup())return;const code=f.code.trim().toUpperCase();if(pkgOf(code))return toast('That code exists',1);S.pkgs.push({code,name:f.name.trim(),days:num(f.days),rate:num(f.rate)});log('Scheme package added',code,f.name);commit('Package added')},
   payerAdd:f=>{const n=f.name.trim();if(!n)return;if(!S[f.kind].includes(n))S[f.kind].push(n);log('Payer added',f.kind,n);commit('Added')},
-  settings:f=>{if(!needSup())return;const c=S.cfg;Object.assign(c,{hospital:f.hospital.trim(),address:f.address.trim(),gstin:f.gstin.trim(),phone:f.phone.trim(),followupDays:num(f.followupDays),discLimit:num(f.discLimit),roomCap:num(f.roomCap),icuCap:num(f.icuCap)});
+  settings:f=>{if(!needSup())return;const c=S.cfg;Object.assign(c,{hospital:f.hospital.trim(),address:f.address.trim(),gstin:f.gstin.trim(),phone:f.phone.trim(),followupDays:num(f.followupDays),tatSelf:num(f.tatSelf)||90,tatIns:num(f.tatIns)||180,discLimit:num(f.discLimit),roomCap:num(f.roomCap),icuCap:num(f.icuCap)});
     for(const k of Object.keys(c.factors))c.factors[k]=num(f['f_'+k])||1;if(f.user.trim()&&f.user.trim()!==S.user.name){S.user.name=f.user.trim()}log('Settings saved','','');commit('Settings saved')},
   import:f=>{try{const o=JSON.parse(f.json);if(!o||o.v!==1||!Array.isArray(o.bills))throw 0;S=o;UI.draft={};UI.adm=null;log('Backup restored','','');commit('Backup restored')}catch(e){toast('That is not a valid backup',1)}}
 };

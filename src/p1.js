@@ -184,7 +184,18 @@ const ipCalc=a=>{const lines=[...stayLines(a),...a.charges.filter(c=>!c.x)];cons
   const patientShare=r2(Math.max(0,net-insurer-corp-writeOff));const balance=r2(patientShare-adv+ref);
   const byCat={};for(const l of lines)byCat[l.cat]=r2((byCat[l.cat]||0)+l.amt);
   return{lines,gross,disc,net,adv,ref,tpa,insurer,corp,writeOff,patientShare,balance,byCat,days:ipDays(a),claim:c}};
-const initDischarge=a=>{a.status='Discharge initiated';a.dischargeDate=today();a.disT=nowT();log('Discharge initiated',a.no,pname(a.uhid))};
+const initDischarge=a=>{a.status='Discharge initiated';a.dischargeDate=today();a.disT=nowT();a.dc={};log('Discharge initiated',a.no,pname(a.uhid))};
+/* department clearance: every department confirms its charges are posted before the final bill */
+const CLR_DEPTS=a=>['Ward / nursing','Pharmacy','Laboratory','Radiology',...(a.charges.some(c=>!c.x&&['OT','Implants'].includes(c.cat))?['OT']:[])];
+const pendingDepts=a=>CLR_DEPTS(a).filter(d=>!(a.dc&&a.dc[d]));
+const confirmDept=(a,d,note)=>{a.dc=a.dc||{};a.dc[d]={by:S.user.name,t:today()+' '+nowT(),note:note||'No pending charges'};log('Department clearance',a.no,`${d} – ${note||'no pending charges'}`)};
+/* discharge turnaround time (minutes) */
+const tmin=s=>{const[d,t]=String(s).split(' ');const x=dOf(d);const[h,m]=(t||'0:0').split(':').map(Number);x.setHours(h,m,0,0);return Math.round(x.getTime()/6e4)};
+const fmtMin=m=>m==null?'–':(m<0?'0m':(Math.floor(m/60)?Math.floor(m/60)+'h ':'')+(m%60)+'m');
+const tatOf=a=>{if(!a.dischargeDate||!a.disT)return null;const s=tmin(a.dischargeDate+' '+a.disT);const fb=a.finalBill&&billOf(a.finalBill);const bill=fb?tmin(fb.date+' '+fb.time)-s:null;
+  const end=a.clrT?tmin(a.clrT):tmin(ymd(new Date())+' '+pad(new Date().getHours())+':'+pad(new Date().getMinutes()));
+  return{toBill:bill,toClear:a.clrT&&fb?tmin(a.clrT)-tmin(fb.date+' '+fb.time):null,total:end-s,done:!!a.clrT,target:a.claim?S.cfg.tatIns:S.cfg.tatSelf}};
+const bump=m=>{if(!CLK)return;const[h,mm]=CLK.time.split(':').map(Number);const t=Math.min(23*60+59,h*60+mm+m);CLK.time=pad(Math.floor(t/60))+':'+pad(t%60)};
 const finalBill=a=>{const c=ipCalc(a);
   const b={no:nextNo('IPB'),type:'IP',admNo:a.no,uhid:a.uhid,date:today(),time:nowT(),items:c.lines.map(l=>({...l})),gross:c.gross,disc:c.disc,discReason:a.disc?.reason||'',net:c.patientShare,insurer:c.insurer,writeOff:c.writeOff,gst:0,ref:docOf(a.doctor)?.name||'',user:S.user.name,returns:[],status:'Active'};
   if(c.corp>0)b.credit={corp:a.corp.code,amt:c.corp,inv:null};
@@ -249,7 +260,7 @@ const seedV2=()=>{
   ev(-15,900,()=>claimStep(claimOf(A.k.claim),'Approved',{amt:45000,note:'Pre-auth approved on portal'}));
   ev(-14,600,()=>{['O002','O003','O004','I001','C002'].forEach(c=>postCharge(A.k,tarOf(c),1,'OT'));issueMed(A.k,drugOf('M006'),3);issueMed(A.k,drugOf('M013'),4)});
   ev(-12,640,()=>{postCharge(A.k,tarOf('P005'),2,'Physiotherapy');postCharge(A.k,tarOf('IPV'),2,'Ward')});
-  ev(-11,660,()=>{const a=A.k;initDischarge(a);const c=claimOf(a.claim);claimStep(c,'Final bill sent',{amt:45000,note:'Claim submitted with discharge summary and implant sticker'});claimStep(c,'Final approved',{amt:45000,note:'Claim approved on portal'});finalBill(a);clearIp(a)});
+  ev(-11,660,()=>{const a=A.k;initDischarge(a);bump(25);for(const d of CLR_DEPTS(a)){confirmDept(a,d);bump(5)}const c=claimOf(a.claim);claimStep(c,'Final bill sent',{amt:45000,note:'Claim submitted with discharge summary and implant sticker'});bump(140);claimStep(c,'Final approved',{amt:45000,note:'Claim approved on portal'});bump(10);finalBill(a);bump(15);clearIp(a)});
   ev(-3,1000,()=>claimStep(claimOf(A.k.claim),'Settled',{amt:45000,tds:0,utr:'PFMS'+55500123,note:'Payment credited by scheme'}));
   ev(-2,560,()=>{A.s=admit({uhid:P.selvi,ward:'GEN',bed:vac('GEN'),doctor:'D1',dx:'Acute gastroenteritis with dehydration',type:'Emergency',payer:'Scheme',pkg:'SP01'});
     ['L001','L007','L011'].forEach(c=>postCharge(A.s,tarOf(c),1,'Laboratory'));issueMed(A.s,drugOf('M014'),4);issueMed(A.s,drugOf('M005'),2)});
@@ -261,7 +272,7 @@ const seedV2=()=>{
   EV.sort((a,b)=>a.k-b.k||a.m-b.m);
   const keep=S.user;S.user={name:'Desk 1',role:'Billing Executive'};for(const e of EV){at(e.k,e.m);e.fn()}CLK=null;S.user=keep;
 };
-const migrate=()=>{for(const p of S.patients)if(p.idType==='Aadhaar (last 4)')p.idType='Aadhaar';if(!S.corps){seedV2();S.audit.sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:0);log('Update installed','','Corporate credit, government schemes and PDF bills added')}};
+const migrate=()=>{if(S.cfg.tatSelf==null){S.cfg.tatSelf=90;S.cfg.tatIns=180}for(const a of S.adms)if(a.status==='Discharge initiated'&&!a.dc)a.dc={};for(const p of S.patients)if(p.idType==='Aadhaar (last 4)')p.idType='Aadhaar';if(!S.corps){seedV2();S.audit.sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:0);log('Update installed','','Corporate credit, government schemes and PDF bills added')}};
 /* ================= sample data ================= */
 const demo=()=>{
   const T0=ymd(new Date());
@@ -269,7 +280,7 @@ const demo=()=>{
   const M=(code,name,mrp,stock,min,o={})=>({code,name,batch:o.b||'B'+code.slice(1)+'26',exp:o.exp||'2028-0'+(1+Number(code.slice(1))%9)+'-28',mrp,gst:o.gst??5,stock,min,...(o.np?{np:1}:{})});
   const beds=(p,n)=>Array.from({length:n},(_,i)=>p+pad(i+1));
   S={v:1,seq:{},user:{name:'Desk 1',role:'Billing Executive'},
-    cfg:{hospital:'Sample Multispeciality Hospital',address:'12 Sample Road, Chennai 600000',gstin:'33ABCDE1234F1Z5',phone:'+91 55500 00000',factors:{GEN:1,SEMI:1.25,PVT:1.5,DLX:1.75,ICU:1.5},followupDays:7,discLimit:10,roomCap:1,icuCap:2},
+    cfg:{hospital:'Sample Multispeciality Hospital',address:'12 Sample Road, Chennai 600000',gstin:'33ABCDE1234F1Z5',phone:'+91 55500 00000',factors:{GEN:1,SEMI:1.25,PVT:1.5,DLX:1.75,ICU:1.5},followupDays:7,discLimit:10,roomCap:1,icuCap:2,tatSelf:90,tatIns:180},
     doctors:[{id:'D1',name:'Dr. A. Raman',dept:'General Medicine',fee:500},{id:'D2',name:'Dr. S. Priya',dept:'Obstetrics & Gynaecology',fee:600},{id:'D3',name:'Dr. K. Venkatesh',dept:'Orthopaedics',fee:700},{id:'D4',name:'Dr. M. Fathima',dept:'Paediatrics',fee:500},{id:'D5',name:'Dr. R. Suresh',dept:'Cardiology',fee:800},{id:'D6',name:'Dr. L. Anand',dept:'General Surgery',fee:700}],
     tariff:[T('REG01','New patient registration','Registration',150),T('IPREG','IP admission charges','Registration',500,0,1),T('MRD','Medical records & documentation','Registration',200,0,1),
       T('IPV','Consultant visit (IP)','Consultation',800,1),T('XCON','Cross consultation (IP)','Consultation',1000,1),
@@ -304,8 +315,9 @@ const demo=()=>{
   const A={};const adv=(key,amt,mode)=>addReceipt({uhid:A[key].uhid,admNo:A[key].no,kind:'Advance',mode,ref:refFor(mode),amount:amt});
   const pc=(key,code,qty=1,src='Ward')=>postCharge(A[key],tarOf(code),qty,src);
   const im=(key,code,qty)=>issueMed(A[key],drugOf(code),qty);
-  const close=(key,mode,fa)=>{const a=A[key];initDischarge(a);if(a.claim){const c=claimOf(a.claim);const e=ipCalc(a).tpa.eligible;claimStep(c,'Final bill sent',{amt:e,note:'Final bill and discharge summary sent'});claimStep(c,'Final approved',{amt:fa?Math.min(e,fa(e)):e,note:'Final approval received'})}
-    finalBill(a);const s=settleIp(a,mode,refFor(mode));if(s&&s.reason)s.approvedBy='Supervisor';clearIp(a)};
+  const close=(key,mode,fa)=>{const a=A[key];initDischarge(a);bump(20);for(const d of CLR_DEPTS(a)){confirmDept(a,d);bump(6)}
+    if(a.claim){const c=claimOf(a.claim);const e=ipCalc(a).tpa.eligible;claimStep(c,'Final bill sent',{amt:e,note:'Final bill and discharge summary sent'});bump(110);claimStep(c,'Final approved',{amt:fa?Math.min(e,fa(e)):e,note:'Final approval received'})}
+    bump(12);finalBill(a);bump(18);const s=settleIp(a,mode,refFor(mode));if(s&&s.reason)s.approvedBy='Supervisor';clearIp(a)};
   /* past discharges */
   ev(-40,600,()=>{A.kav=admit({uhid:P.kavitha,ward:'PVT',bed:'P-04',doctor:'D6',dx:'Symptomatic gallstones – laparoscopic cholecystectomy',payer:'Insurance',estimate:85000});adv('kav',5000,'Card');pc('kav','K004',1,'OT');['L001','L006','L007','R003','L016'].forEach(c=>pc('kav',c,1,'Laboratory'));pc('kav','O004',1,'OT')});
   ev(-40,900,()=>claimStep(claimOf(A.kav.claim),'Approved',{amt:70000,note:'Initial approval'}));
@@ -333,7 +345,7 @@ const demo=()=>{
   ev(-3,720,()=>claimStep(claimOf(A.re.claim),'Approved',{amt:90000,note:'Approved for ORIF with implant'}));
   ev(-2,660,()=>{['O002','O003','O004','I001','C002'].forEach(c=>pc('re',c,1,'OT'));im('re','M006',2);im('re','M021',2);im('re','M013',3);pc('re','X001',1,'Dietary')});
   ev(-1,640,()=>{pc('re','IPV');pc('re','P005',1,'Physiotherapy');im('re','M001',6);pc('re','R002',1,'Radiology');im('re','M026',4)});
-  ev(0,560,()=>{initDischarge(A.re);const c=claimOf(A.re.claim);claimStep(c,'Final bill sent',{amt:ipCalc(A.re).tpa.eligible,note:'Final bill and discharge summary sent'})});
+  ev(0,560,()=>{initDischarge(A.re);confirmDept(A.re,'Ward / nursing','Consumables and physiotherapy posted');confirmDept(A.re,'Laboratory');const c=claimOf(A.re.claim);claimStep(c,'Final bill sent',{amt:ipCalc(A.re).tpa.eligible,note:'Final bill and discharge summary sent'})});
   ev(-2,480,()=>{A.sa=admit({uhid:P.saranya,ward:'SEMI',bed:'S-03',doctor:'D2',dx:'Term pregnancy – elective LSCS',payer:'Self'});adv('sa',40000,'Online');pc('sa','K002',1,'OT');['L001','L018','L016'].forEach(c=>pc('sa',c,1,'Laboratory'))});
   ev(-1,620,()=>{pc('sa','IPV');im('sa','M006',2);im('sa','M013',2);pc('sa','X001',1,'Dietary')});
   ev(0,620,()=>{pc('sa','IPV');im('sa','M001',6)});

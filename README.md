@@ -18,12 +18,13 @@ It opens with sample patients, bills, admissions and claims, so every screen can
 | Diagnostics billing | Laboratory and radiology billing with referring doctor |
 | Pharmacy billing | GST tax invoice at MRP with CGST/SGST split, HSN codes, batch and expiry, expired-batch blocking, stock control, medicine returns with refund, issue to in-patients |
 | In-patient billing | Admission to bed, daily bed / nursing / duty-doctor charges, ward-class rates, bed transfers, package days, charge posting by department, advances, interim bill, final bill, refund of excess advance, billing clearance |
+| Charge capture & discharge | Department clearance checklist (ward, pharmacy, lab, radiology, OT) that must be complete before the final bill; discharge turnaround time tracked from initiation to clearance against targets |
 | TPA / insurance | Pre-authorization, queries, enhancement, final approval, settlement with TDS and disallowance; room-rent capping, proportionate deduction, non-payable items and co-pay applied automatically |
 | Government schemes | CMCHIS / PM-JAY beneficiary verification, package-based pre-auth and claim, zero collection from beneficiary, hospital write-off above package |
 | Corporate credit | Agreed corporate discount, credit billing, authorization letter and limit for admissions, monthly invoices, payment matching with TDS, overdue tracking |
 | Payments | Cash, card, UPI, cheque and online transfer, split payments, reference numbers enforced for non-cash modes |
 | Cashier day-end | Cash shifts with opening float, expected collection by mode, denomination count, variance with remarks, cash report to Accounts (PDF) |
-| Reports & MIS | Daily collection, department revenue, census (admissions, discharges, average length of stay, bed occupancy), discounts, refunds and cancellations, outstanding dues and deposit coverage, corporate receivables, TPA and scheme receivable ageing, pharmacy stock and expiry; download as CSV for Excel |
+| Reports & MIS | Daily collection, department revenue, census (admissions, discharges, average length of stay, bed occupancy), discharge turnaround, discounts, refunds and cancellations, outstanding dues and deposit coverage, corporate receivables, TPA and scheme receivable ageing, pharmacy stock and expiry; download as CSV for Excel |
 | Controls & audit | Billing Executive, Cashier and Billing Supervisor roles; supervisor approval for large discounts, refunds, cancellations, charge reversals and rate changes; full audit log |
 | Documents | PDF download of OP / ER / diagnostics / pharmacy bills, interim and final IP bills, corporate invoices and cash reports |
 
@@ -35,7 +36,7 @@ It opens with sample patients, bills, admissions and claims, so every screen can
 
 1. **Dashboard:** see today's collection, the bed board and alerts.
 2. **TPA & schemes:** open the claim for *Revathi Selvam* (status "Final bill sent"), record the final approval.
-3. **In-patients:** open Revathi's account, generate the final bill, collect the 10% co-pay balance and issue the billing clearance.
+3. **In-patients:** open Revathi's account, confirm the pending department clearances, generate the final bill, collect the 10% co-pay balance and issue the billing clearance. The discharge clock shows the turnaround time.
 4. **OP billing:** bill *Ramesh Babu* (corporate patient) and see the corporate discount and credit applied.
 5. **Cashier:** count the cash drawer by denomination and close the shift, then download the cash report.
 
@@ -43,7 +44,7 @@ Switch the role at the top to **Billing Supervisor** to approve refunds, cancell
 
 ## Excel workbook
 
-[`excel/Hospital-Billing-Desk-Workbook.xlsx`](excel/Hospital-Billing-Desk-Workbook.xlsx) is a companion workbook for a billing counter: daily collection register, day-end reconciliation with denomination count and settlement matching, TPA / scheme claims tracker with receivable ageing, and a monthly MIS summary with charts. All figures are live formulas (SUMIFS, COUNTIFS, EOMONTH, data validation, conditional formatting).
+[`excel/Hospital-Billing-Desk-Workbook.xlsx`](excel/Hospital-Billing-Desk-Workbook.xlsx) is a companion workbook for a billing counter: daily collection register, bill register (billed revenue), day-end reconciliation with denomination count and settlement matching, TPA / scheme claims tracker with receivable ageing, and a monthly MIS summary with charts, including billed revenue vs collection by department and payer. All figures are live formulas (SUMIFS, COUNTIFS, EOMONTH, data validation, conditional formatting).
 
 ## Notes
 
