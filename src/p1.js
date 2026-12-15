@@ -40,7 +40,16 @@ const PROP_CATS=['Consultation','Procedure','OT','Nursing']; /* room-associated 
 const ROLES=['Billing Executive','Cashier','Billing Supervisor'];
 const DISC_REASONS=['Senior citizen','Staff / dependant','Management approval','Hospital policy','Camp / scheme','Other'];
 const BT={OP:['OPB','OP bill'],ER:['ERB','Emergency bill'],DX:['DGB','Diagnostics bill'],PH:['PHB','Pharmacy tax invoice'],IP:['IPB','IP final bill']};
-const ID_TYPES=['Aadhaar (last 4)','PAN','Voter ID','Driving licence','Passport','None'];
+const ID_TYPES=['Aadhaar','PAN','Voter ID','Driving licence','Passport','None'];
+/* full ID number rules per proof type: label, example, normaliser, format check, display */
+const ID_RULES={
+  'Aadhaar':{label:'Aadhaar number (12 digits)',ph:'1234 5678 9012',norm:s=>s.replace(/\D/g,''),re:/^[2-9]\d{11}$/,err:'Aadhaar must be 12 digits and cannot start with 0 or 1',show:s=>s.replace(/(\d{4})(?=\d)/g,'$1 '),mask:s=>s.length===12?'XXXX XXXX '+s.slice(8):s},
+  'PAN':{label:'PAN number (10 characters)',ph:'ABCDE1234F',norm:s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),re:/^[A-Z]{5}\d{4}[A-Z]$/,err:'PAN must be 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)'},
+  'Voter ID':{label:'Voter ID (EPIC) number',ph:'ABC1234567',norm:s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),re:/^[A-Z]{3}\d{7}$/,err:'Voter ID must be 3 letters followed by 7 digits (e.g. ABC1234567)'},
+  'Driving licence':{label:'Driving licence number',ph:'TN01 20190012345',norm:s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),re:/^[A-Z]{2}\d{13}$/,err:'Driving licence must be 2 letters + 13 digits (e.g. TN01 20190012345)',show:s=>s.length===15?s.slice(0,4)+' '+s.slice(4):s},
+  'Passport':{label:'Passport number',ph:'A1234567',norm:s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),re:/^[A-Z]\d{7}$/,err:'Passport number must be 1 letter followed by 7 digits (e.g. A1234567)'},
+  'None':{label:'ID number',ph:'Not required',norm:()=>'',re:/^$/,err:''}};
+const idShow=p=>{if(!p||!p.idNo||p.idType==='None')return'Not recorded';const r=ID_RULES[p.idType];return `${p.idType} · ${r&&r.mask?r.mask(p.idNo):r&&r.show?r.show(p.idNo):p.idNo}`};
 
 /* ================= state ================= */
 let S=null;
@@ -220,7 +229,7 @@ const seedV2=()=>{
   const at=(k,min)=>{if(k===0)min=Math.min(min,Math.max(0,nowMin-1));CLK={date:addDays(T0,k),time:pad(Math.floor(min/60))+':'+pad(min%60),shift:''}};
   const vac=w=>wardOf(w).beds.find(b=>!occupant(b));
   const EV=[];const ev=(k,m,fn)=>EV.push({k,m,fn});const P={};let ph=20001;
-  const reg=(key,name,age,sex,o)=>ev(-45,600+EV.length,()=>{const p={uhid:nextNo('UH'),name,age,sex,phone:'+91 55500 '+(ph++),city:'Chennai',idType:'Aadhaar (last 4)',idNo:String(2000+ph%7000),insurer:'',tpa:'',policy:'',si:0,copay:0,...o,regDate:today(),regT:nowT()};S.patients.push(p);P[key]=p.uhid;log('Patient registered',p.uhid,name)});
+  const reg=(key,name,age,sex,o)=>ev(-45,600+EV.length,()=>{const p={uhid:nextNo('UH'),name,age,sex,phone:'+91 55500 '+(ph++),city:'Chennai',idType:'Aadhaar',idNo:'5555'+String(20000000+ph*7919%79999999).slice(0,8),insurer:'',tpa:'',policy:'',si:0,copay:0,...o,regDate:today(),regT:nowT()};S.patients.push(p);P[key]=p.uhid;log('Patient registered',p.uhid,name)});
   reg('ramesh','Ramesh Babu',44,'M',{payer:'Corporate',corp:'CP1',empId:'ST-55021',rel:'Self'});reg('priya','Priya Ramesh',40,'F',{payer:'Corporate',corp:'CP1',empId:'ST-55021',rel:'Spouse'});
   reg('imran','Imran Sheikh',37,'M',{payer:'Corporate',corp:'CP2',empId:'SL-55108',rel:'Self'});
   reg('selvi','Selvi Murugesan',52,'F',{payer:'Scheme',scheme:'CMCHIS (Tamil Nadu)',schemeId:'TN-CM-55500417'});reg('kumar','Kumaravel Rajan',63,'M',{payer:'Scheme',scheme:'PM-JAY (Ayushman Bharat)',schemeId:'PMJAY-55500321'});
@@ -252,7 +261,7 @@ const seedV2=()=>{
   EV.sort((a,b)=>a.k-b.k||a.m-b.m);
   const keep=S.user;S.user={name:'Desk 1',role:'Billing Executive'};for(const e of EV){at(e.k,e.m);e.fn()}CLK=null;S.user=keep;
 };
-const migrate=()=>{if(!S.corps){seedV2();S.audit.sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:0);log('Update installed','','Corporate credit, government schemes and PDF bills added')}};
+const migrate=()=>{for(const p of S.patients)if(p.idType==='Aadhaar (last 4)')p.idType='Aadhaar';if(!S.corps){seedV2();S.audit.sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:0);log('Update installed','','Corporate credit, government schemes and PDF bills added')}};
 /* ================= sample data ================= */
 const demo=()=>{
   const T0=ymd(new Date());
@@ -287,7 +296,7 @@ const demo=()=>{
   const EV=[];const ev=(k,min,fn)=>EV.push({k,min,fn});
   const refFor=m=>m==='Card'?'XX'+(1000+Math.floor(rnd()*9000)):m==='UPI'?'4'+String(Math.floor(rnd()*1e11)).padStart(11,'0'):m==='Online'?'UTR'+Math.floor(rnd()*1e9):m==='Cheque'?'Chq '+(100000+Math.floor(rnd()*899999))+' SBI':'';
   const P={};let ph=10001;
-  const reg=(key,name,age,sex,city,o={})=>{P[key]=null;ev(-60,540+Object.keys(P).length*7,()=>{const p={uhid:nextNo('UH'),name,age,sex,phone:'+91 55500 '+(ph++),city,idType:'Aadhaar (last 4)',idNo:String(1000+Math.floor(rnd()*8999)),payer:o.ins?'Insurance':'Self',insurer:o.ins||'',tpa:o.tpa||'',policy:o.pol||'',si:o.si||0,copay:o.cp||0,regDate:today(),regT:nowT()};S.patients.push(p);P[key]=p.uhid;log('Patient registered',p.uhid,name)})};
+  const reg=(key,name,age,sex,city,o={})=>{P[key]=null;ev(-60,540+Object.keys(P).length*7,()=>{const p={uhid:nextNo('UH'),name,age,sex,phone:'+91 55500 '+(ph++),city,idType:'Aadhaar',idNo:'5555'+String(10000000+Math.floor(rnd()*8999)*9973%89999999).slice(0,8),payer:o.ins?'Insurance':'Self',insurer:o.ins||'',tpa:o.tpa||'',policy:o.pol||'',si:o.si||0,copay:o.cp||0,regDate:today(),regT:nowT()};S.patients.push(p);P[key]=p.uhid;log('Patient registered',p.uhid,name)})};
   reg('lak','Lakshmi Narayanan',67,'F','Chennai');reg('arun','Arun Kumar',34,'M','Chennai');reg('meena','Meena Sundaram',45,'F','Tambaram');reg('farhan','Farhan Ali',29,'M','Chennai');reg('divya','Divya Ramesh',31,'F','Porur');
   reg('gopal','Gopal Krishnan',58,'M','Chennai',{ins:'Star Health',tpa:'Medi Assist',pol:'SH/55501/2391',si:300000});reg('saranya','Saranya Murugan',28,'F','Avadi');reg('joseph','Joseph Daniel',51,'M','Chennai');
   reg('kavitha','Kavitha Rajan',46,'F','Velachery',{ins:'Niva Bupa',tpa:'Direct (insurer desk)',pol:'NB-55507-118',si:500000});reg('prakash','Prakash Iyer',39,'M','Mylapore',{ins:'HDFC ERGO',tpa:'Paramount Health',pol:'HE/555/88412',si:200000});

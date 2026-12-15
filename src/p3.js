@@ -191,6 +191,7 @@ const C={
   pay:el=>I.pay(el),
   mlc:el=>{draft('ER').mlc=el.checked},
   credit:el=>{draft(el.dataset.t).credit=el.checked;render()},
+  idtype:el=>{const f=el.closest('form');const r=ID_RULES[el.value]||ID_RULES.None;const i=f.querySelector('[name=idNo]');f.querySelector('[data-idlabel]').textContent=r.label;i.placeholder=r.ph;i.disabled=el.value==='None';i.required=el.value!=='None';if(el.value==='None')i.value=''},
   regpayer:el=>{const f=el.closest('form');f.querySelectorAll('[data-p]').forEach(x=>x.hidden=x.dataset.p!==el.value)},
   dgst:el=>{if(!needSup())return;const d=drugOf(el.dataset.c);const old=d.gst;d.gst=num(el.value);log('GST rate changed',d.code,`${d.name}: ${old}% → ${d.gst}%`);save();toast('GST updated')},
   dhsn:el=>{if(!needSup())return;const d=drugOf(el.dataset.c);const old=d.hsn;d.hsn=el.value.trim();log('HSN changed',d.code,`${d.name}: ${old} → ${d.hsn}`);save();toast('HSN updated')},
@@ -215,13 +216,16 @@ const C={
 const F={
   reg:(f,form)=>{const name=f.name.trim().replace(/\s+/g,' ');const phone=f.phone.replace(/\D/g,'').slice(-10);const age=num(f.age);
     if(name.length<2)return toast('Enter the full name',1);if(!(age>=0&&age<=120))return toast('Enter a valid age',1);if(phone.length!==10)return toast('Enter a 10-digit mobile number',1);
+    const idr=ID_RULES[f.idType]||ID_RULES.None;const idNo=f.idType==='None'?'':idr.norm(f.idNo||'');
+    if(f.idType!=='None'&&!idr.re.test(idNo))return toast(idr.err,1);
+    const idDup=idNo&&S.patients.find(p=>p.idType===f.idType&&p.idNo===idNo);if(idDup)return toast(`This ${f.idType} is already registered to ${idDup.name} (${idDup.uhid}). Use the existing UHID.`,1);
     const dup=S.patients.find(p=>p.phone.replace(/\D/g,'').slice(-10)===phone&&p.name.toLowerCase()===name.toLowerCase());if(dup)return toast(`Already registered as ${dup.uhid}. Use the existing UHID.`,1);
     if(f.payer==='Insurance'&&(!f.insurer||!f.tpa||!f.policy.trim()||!(num(f.si)>0)))return toast('For insurance, fill the insurer, TPA, policy number and sum insured',1);
     if(f.payer==='Corporate'&&(!f.corp||!f.empId.trim()))return toast('For corporate patients, choose the corporate and enter the employee ID',1);
     if(f.payer==='Scheme'&&(!f.scheme||!f.schemeId.trim()))return toast('Choose the scheme and enter the beneficiary card number',1);
     if(f.payer==='Scheme'&&!f.verified)return toast('Verify the beneficiary card and identity before registering',1);
     if(f.fee){const e=modeCheck(f.mode,f.ref);if(e)return toast(e,1);if(!requireShift())return}
-    const p={uhid:nextNo('UH'),name,age,sex:f.sex,phone:'+91 '+phone.slice(0,5)+' '+phone.slice(5),city:f.city.trim(),idType:f.idType,idNo:f.idNo.trim(),payer:f.payer,insurer:f.payer==='Insurance'?f.insurer:'',tpa:f.payer==='Insurance'?f.tpa:'',policy:f.payer==='Insurance'?f.policy.trim():'',si:f.payer==='Insurance'?num(f.si):0,copay:f.payer==='Insurance'?num(f.copay):0,regDate:today(),regT:nowT()};
+    const p={uhid:nextNo('UH'),name,age,sex:f.sex,phone:'+91 '+phone.slice(0,5)+' '+phone.slice(5),city:f.city.trim(),idType:f.idType,idNo,payer:f.payer,insurer:f.payer==='Insurance'?f.insurer:'',tpa:f.payer==='Insurance'?f.tpa:'',policy:f.payer==='Insurance'?f.policy.trim():'',si:f.payer==='Insurance'?num(f.si):0,copay:f.payer==='Insurance'?num(f.copay):0,regDate:today(),regT:nowT()};
     if(f.payer==='Corporate')Object.assign(p,{corp:f.corp,empId:f.empId.trim(),rel:f.rel});if(f.payer==='Scheme')Object.assign(p,{scheme:f.scheme,schemeId:f.schemeId.trim()});
     S.patients.push(p);log('Patient registered',p.uhid,name);
     if(f.fee)createBill({type:'OP',uhid:p.uhid,items:[svcLine(tarOf('REG01'))],pays:[{mode:f.mode,amount:'FULL',ref:f.ref}]});

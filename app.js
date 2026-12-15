@@ -40,7 +40,16 @@ const PROP_CATS=['Consultation','Procedure','OT','Nursing']; /* room-associated 
 const ROLES=['Billing Executive','Cashier','Billing Supervisor'];
 const DISC_REASONS=['Senior citizen','Staff / dependant','Management approval','Hospital policy','Camp / scheme','Other'];
 const BT={OP:['OPB','OP bill'],ER:['ERB','Emergency bill'],DX:['DGB','Diagnostics bill'],PH:['PHB','Pharmacy tax invoice'],IP:['IPB','IP final bill']};
-const ID_TYPES=['Aadhaar (last 4)','PAN','Voter ID','Driving licence','Passport','None'];
+const ID_TYPES=['Aadhaar','PAN','Voter ID','Driving licence','Passport','None'];
+/* full ID number rules per proof type: label, example, normaliser, format check, display */
+const ID_RULES={
+  'Aadhaar':{label:'Aadhaar number (12 digits)',ph:'1234 5678 9012',norm:s=>s.replace(/\D/g,''),re:/^[2-9]\d{11}$/,err:'Aadhaar must be 12 digits and cannot start with 0 or 1',show:s=>s.replace(/(\d{4})(?=\d)/g,'$1 '),mask:s=>s.length===12?'XXXX XXXX '+s.slice(8):s},
+  'PAN':{label:'PAN number (10 characters)',ph:'ABCDE1234F',norm:s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),re:/^[A-Z]{5}\d{4}[A-Z]$/,err:'PAN must be 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)'},
+  'Voter ID':{label:'Voter ID (EPIC) number',ph:'ABC1234567',norm:s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),re:/^[A-Z]{3}\d{7}$/,err:'Voter ID must be 3 letters followed by 7 digits (e.g. ABC1234567)'},
+  'Driving licence':{label:'Driving licence number',ph:'TN01 20190012345',norm:s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),re:/^[A-Z]{2}\d{13}$/,err:'Driving licence must be 2 letters + 13 digits (e.g. TN01 20190012345)',show:s=>s.length===15?s.slice(0,4)+' '+s.slice(4):s},
+  'Passport':{label:'Passport number',ph:'A1234567',norm:s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),re:/^[A-Z]\d{7}$/,err:'Passport number must be 1 letter followed by 7 digits (e.g. A1234567)'},
+  'None':{label:'ID number',ph:'Not required',norm:()=>'',re:/^$/,err:''}};
+const idShow=p=>{if(!p||!p.idNo||p.idType==='None')return'Not recorded';const r=ID_RULES[p.idType];return `${p.idType} · ${r&&r.mask?r.mask(p.idNo):r&&r.show?r.show(p.idNo):p.idNo}`};
 
 /* ================= state ================= */
 let S=null;
@@ -220,7 +229,7 @@ const seedV2=()=>{
   const at=(k,min)=>{if(k===0)min=Math.min(min,Math.max(0,nowMin-1));CLK={date:addDays(T0,k),time:pad(Math.floor(min/60))+':'+pad(min%60),shift:''}};
   const vac=w=>wardOf(w).beds.find(b=>!occupant(b));
   const EV=[];const ev=(k,m,fn)=>EV.push({k,m,fn});const P={};let ph=20001;
-  const reg=(key,name,age,sex,o)=>ev(-45,600+EV.length,()=>{const p={uhid:nextNo('UH'),name,age,sex,phone:'+91 55500 '+(ph++),city:'Chennai',idType:'Aadhaar (last 4)',idNo:String(2000+ph%7000),insurer:'',tpa:'',policy:'',si:0,copay:0,...o,regDate:today(),regT:nowT()};S.patients.push(p);P[key]=p.uhid;log('Patient registered',p.uhid,name)});
+  const reg=(key,name,age,sex,o)=>ev(-45,600+EV.length,()=>{const p={uhid:nextNo('UH'),name,age,sex,phone:'+91 55500 '+(ph++),city:'Chennai',idType:'Aadhaar',idNo:'5555'+String(20000000+ph*7919%79999999).slice(0,8),insurer:'',tpa:'',policy:'',si:0,copay:0,...o,regDate:today(),regT:nowT()};S.patients.push(p);P[key]=p.uhid;log('Patient registered',p.uhid,name)});
   reg('ramesh','Ramesh Babu',44,'M',{payer:'Corporate',corp:'CP1',empId:'ST-55021',rel:'Self'});reg('priya','Priya Ramesh',40,'F',{payer:'Corporate',corp:'CP1',empId:'ST-55021',rel:'Spouse'});
   reg('imran','Imran Sheikh',37,'M',{payer:'Corporate',corp:'CP2',empId:'SL-55108',rel:'Self'});
   reg('selvi','Selvi Murugesan',52,'F',{payer:'Scheme',scheme:'CMCHIS (Tamil Nadu)',schemeId:'TN-CM-55500417'});reg('kumar','Kumaravel Rajan',63,'M',{payer:'Scheme',scheme:'PM-JAY (Ayushman Bharat)',schemeId:'PMJAY-55500321'});
@@ -252,7 +261,7 @@ const seedV2=()=>{
   EV.sort((a,b)=>a.k-b.k||a.m-b.m);
   const keep=S.user;S.user={name:'Desk 1',role:'Billing Executive'};for(const e of EV){at(e.k,e.m);e.fn()}CLK=null;S.user=keep;
 };
-const migrate=()=>{if(!S.corps){seedV2();S.audit.sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:0);log('Update installed','','Corporate credit, government schemes and PDF bills added')}};
+const migrate=()=>{for(const p of S.patients)if(p.idType==='Aadhaar (last 4)')p.idType='Aadhaar';if(!S.corps){seedV2();S.audit.sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:0);log('Update installed','','Corporate credit, government schemes and PDF bills added')}};
 /* ================= sample data ================= */
 const demo=()=>{
   const T0=ymd(new Date());
@@ -287,7 +296,7 @@ const demo=()=>{
   const EV=[];const ev=(k,min,fn)=>EV.push({k,min,fn});
   const refFor=m=>m==='Card'?'XX'+(1000+Math.floor(rnd()*9000)):m==='UPI'?'4'+String(Math.floor(rnd()*1e11)).padStart(11,'0'):m==='Online'?'UTR'+Math.floor(rnd()*1e9):m==='Cheque'?'Chq '+(100000+Math.floor(rnd()*899999))+' SBI':'';
   const P={};let ph=10001;
-  const reg=(key,name,age,sex,city,o={})=>{P[key]=null;ev(-60,540+Object.keys(P).length*7,()=>{const p={uhid:nextNo('UH'),name,age,sex,phone:'+91 55500 '+(ph++),city,idType:'Aadhaar (last 4)',idNo:String(1000+Math.floor(rnd()*8999)),payer:o.ins?'Insurance':'Self',insurer:o.ins||'',tpa:o.tpa||'',policy:o.pol||'',si:o.si||0,copay:o.cp||0,regDate:today(),regT:nowT()};S.patients.push(p);P[key]=p.uhid;log('Patient registered',p.uhid,name)})};
+  const reg=(key,name,age,sex,city,o={})=>{P[key]=null;ev(-60,540+Object.keys(P).length*7,()=>{const p={uhid:nextNo('UH'),name,age,sex,phone:'+91 55500 '+(ph++),city,idType:'Aadhaar',idNo:'5555'+String(10000000+Math.floor(rnd()*8999)*9973%89999999).slice(0,8),payer:o.ins?'Insurance':'Self',insurer:o.ins||'',tpa:o.tpa||'',policy:o.pol||'',si:o.si||0,copay:o.cp||0,regDate:today(),regT:nowT()};S.patients.push(p);P[key]=p.uhid;log('Patient registered',p.uhid,name)})};
   reg('lak','Lakshmi Narayanan',67,'F','Chennai');reg('arun','Arun Kumar',34,'M','Chennai');reg('meena','Meena Sundaram',45,'F','Tambaram');reg('farhan','Farhan Ali',29,'M','Chennai');reg('divya','Divya Ramesh',31,'F','Porur');
   reg('gopal','Gopal Krishnan',58,'M','Chennai',{ins:'Star Health',tpa:'Medi Assist',pol:'SH/55501/2391',si:300000});reg('saranya','Saranya Murugan',28,'F','Avadi');reg('joseph','Joseph Daniel',51,'M','Chennai');
   reg('kavitha','Kavitha Rajan',46,'F','Velachery',{ins:'Niva Bupa',tpa:'Direct (insurer desk)',pol:'NB-55507-118',si:500000});reg('prakash','Prakash Iyer',39,'M','Mylapore',{ins:'HDFC ERGO',tpa:'Paramount Health',pol:'HE/555/88412',si:200000});
@@ -401,7 +410,7 @@ const dash=()=>{const t=today();const rc=S.receipts.filter(r=>r.date===t),rf=S.r
 const regForm=ctx=>`<form data-form="reg" data-ctx="${ctx}">
   <div class="row2">${field('Full name',`<input name="name" required autocomplete="off">`)}${field('Age (years)',`<input name="age" type="number" min="0" max="120" required>`)}</div>
   <div class="row2">${field('Sex',`<select name="sex">${['M','F','Other'].map(s=>opt(s,s==='M'?'Male':s==='F'?'Female':'Other')).join('')}</select>`)}${field('Mobile number',`<input name="phone" inputmode="tel" required placeholder="10-digit mobile">`)}</div>
-  <div class="row2">${field('City / area',`<input name="city">`)}${field('ID proof',`<select name="idType">${ID_TYPES.map(s=>opt(s,s)).join('')}</select>`)}${field('ID number (last 4 for Aadhaar)',`<input name="idNo" maxlength="12">`)}</div>
+  <div class="row2">${field('City / area',`<input name="city">`)}${field('ID proof',`<select name="idType" data-ch="idtype">${ID_TYPES.map(s=>opt(s,s)).join('')}</select>`)}${field(`<span data-idlabel>${ID_RULES.Aadhaar.label}</span>`,`<input name="idNo" maxlength="20" autocomplete="off" placeholder="${ID_RULES.Aadhaar.ph}" required>`)}</div>
   <fieldset><legend>Payer</legend>${field('Payer type',`<select name="payer" data-ch="regpayer">${Object.entries(PAYERS).map(([k,v])=>opt(k,v)).join('')}</select>`)}
   <div data-p="Corporate" hidden><div class="row2">${field('Corporate',`<select name="corp"><option value="">–</option>${S.corps.map(c=>opt(c.code,c.name)).join('')}</select>`)}${field('Employee ID',`<input name="empId">`)}${field('Relation to employee',`<select name="rel">${['Self','Spouse','Child','Parent'].map(x=>opt(x,x)).join('')}</select>`)}</div><p class="mut">Corporate patients are billed on credit at the agreed discount. The patient pays only non-payable items.</p></div>
   <div data-p="Scheme" hidden><div class="row2">${field('Scheme',`<select name="scheme"><option value="">–</option>${S.schemes.map(s=>opt(s,s)).join('')}</select>`)}${field('Beneficiary card / family ID',`<input name="schemeId">`)}</div><label class="cb"><input type="checkbox" name="verified"> Card and identity verified at the scheme desk</label><p class="mut">Scheme beneficiaries are treated cashless under fixed package rates for admissions. Nothing is collected from them.</p></div>
@@ -417,7 +426,7 @@ const patientsV=()=>`<div class="head"><div><h1>Patient registration</h1><p clas
   <section class="panel"><h2>Find a patient</h2>${field('Search',`<input id="pq" data-in="list" data-l="patients" placeholder="UHID, name or mobile" value="${esc(UI.q.patients||'')}" autocomplete="off">`)}<div id="list-patients">${patientsList()}</div></section></div>`;
 const ledger=u=>{const p=pat(u);const bills=S.bills.filter(b=>b.uhid===u);const rc=S.receipts.filter(r=>r.uhid===u);const rf=S.refunds.filter(r=>r.uhid===u);const adms=S.adms.filter(a=>a.uhid===u);
   const due=sum(bills.filter(b=>b.type!=='IP'),billDue)+sum(adms.filter(a=>a.status!=='Discharged'),a=>Math.max(0,ipCalc(a).balance));
-  return`<div class="info"><div><span>UHID</span>${p.uhid}</div><div><span>Age / sex</span>${p.age} / ${p.sex}</div><div><span>Mobile</span>${esc(p.phone)}</div><div><span>Payer</span>${esc(payerText(p))}</div>${p.policy?`<div><span>Policy · sum insured</span>${esc(p.policy)} · ${m0(p.si)}${p.copay?' · co-pay '+p.copay+'%':''}</div>`:''}<div><span>Registered</span>${fmtD(p.regDate)}</div></div>
+  return`<div class="info"><div><span>UHID</span>${p.uhid}</div><div><span>Age / sex</span>${p.age} / ${p.sex}</div><div><span>Mobile</span>${esc(p.phone)}</div><div><span>ID proof</span>${esc(idShow(p))}</div><div><span>Payer</span>${esc(payerText(p))}</div>${p.policy?`<div><span>Policy · sum insured</span>${esc(p.policy)} · ${m0(p.si)}${p.copay?' · co-pay '+p.copay+'%':''}</div>`:''}<div><span>Registered</span>${fmtD(p.regDate)}</div></div>
   <div class="kpis">${kpi('Total paid',m0(sum(rc,r=>r.amount)-sum(rf,r=>r.amount)))}${kpi('Outstanding',m0(due),'',due>0)}${kpi('Visits',bills.filter(b=>b.type!=='IP').length+adms.length)}</div>
   <h3>Bills</h3>${table(['Bill no','Date','Type','#Net','#Due','Status'],bills.slice().reverse().map(b=>`<tr>${td(`<button type="button" class="ghost sm" data-act="view-bill" data-no="${b.no}">${b.no}</button>`)}${td(fmtD(b.date))}${td(BT[b.type][1])}${td(money(b.type==='IP'?b.net:billNet(b)),1)}${td(money(billDue(b)),1)}${td(tag(billState(b)))}</tr>`))}
   <h3>Admissions</h3>${table(['Adm no','Admitted','Ward','Status',''],adms.map(a=>`<tr>${td(a.no)}${td(fmtD(a.date))}${td(wardOf(curStay(a).ward).name+' '+curStay(a).bed)}${td(tag(a.status))}${td(`<button type="button" class="ghost sm" data-act="open-adm" data-no="${a.no}">Open</button>`)}</tr>`))}
@@ -882,6 +891,7 @@ const C={
   pay:el=>I.pay(el),
   mlc:el=>{draft('ER').mlc=el.checked},
   credit:el=>{draft(el.dataset.t).credit=el.checked;render()},
+  idtype:el=>{const f=el.closest('form');const r=ID_RULES[el.value]||ID_RULES.None;const i=f.querySelector('[name=idNo]');f.querySelector('[data-idlabel]').textContent=r.label;i.placeholder=r.ph;i.disabled=el.value==='None';i.required=el.value!=='None';if(el.value==='None')i.value=''},
   regpayer:el=>{const f=el.closest('form');f.querySelectorAll('[data-p]').forEach(x=>x.hidden=x.dataset.p!==el.value)},
   dgst:el=>{if(!needSup())return;const d=drugOf(el.dataset.c);const old=d.gst;d.gst=num(el.value);log('GST rate changed',d.code,`${d.name}: ${old}% → ${d.gst}%`);save();toast('GST updated')},
   dhsn:el=>{if(!needSup())return;const d=drugOf(el.dataset.c);const old=d.hsn;d.hsn=el.value.trim();log('HSN changed',d.code,`${d.name}: ${old} → ${d.hsn}`);save();toast('HSN updated')},
@@ -906,13 +916,16 @@ const C={
 const F={
   reg:(f,form)=>{const name=f.name.trim().replace(/\s+/g,' ');const phone=f.phone.replace(/\D/g,'').slice(-10);const age=num(f.age);
     if(name.length<2)return toast('Enter the full name',1);if(!(age>=0&&age<=120))return toast('Enter a valid age',1);if(phone.length!==10)return toast('Enter a 10-digit mobile number',1);
+    const idr=ID_RULES[f.idType]||ID_RULES.None;const idNo=f.idType==='None'?'':idr.norm(f.idNo||'');
+    if(f.idType!=='None'&&!idr.re.test(idNo))return toast(idr.err,1);
+    const idDup=idNo&&S.patients.find(p=>p.idType===f.idType&&p.idNo===idNo);if(idDup)return toast(`This ${f.idType} is already registered to ${idDup.name} (${idDup.uhid}). Use the existing UHID.`,1);
     const dup=S.patients.find(p=>p.phone.replace(/\D/g,'').slice(-10)===phone&&p.name.toLowerCase()===name.toLowerCase());if(dup)return toast(`Already registered as ${dup.uhid}. Use the existing UHID.`,1);
     if(f.payer==='Insurance'&&(!f.insurer||!f.tpa||!f.policy.trim()||!(num(f.si)>0)))return toast('For insurance, fill the insurer, TPA, policy number and sum insured',1);
     if(f.payer==='Corporate'&&(!f.corp||!f.empId.trim()))return toast('For corporate patients, choose the corporate and enter the employee ID',1);
     if(f.payer==='Scheme'&&(!f.scheme||!f.schemeId.trim()))return toast('Choose the scheme and enter the beneficiary card number',1);
     if(f.payer==='Scheme'&&!f.verified)return toast('Verify the beneficiary card and identity before registering',1);
     if(f.fee){const e=modeCheck(f.mode,f.ref);if(e)return toast(e,1);if(!requireShift())return}
-    const p={uhid:nextNo('UH'),name,age,sex:f.sex,phone:'+91 '+phone.slice(0,5)+' '+phone.slice(5),city:f.city.trim(),idType:f.idType,idNo:f.idNo.trim(),payer:f.payer,insurer:f.payer==='Insurance'?f.insurer:'',tpa:f.payer==='Insurance'?f.tpa:'',policy:f.payer==='Insurance'?f.policy.trim():'',si:f.payer==='Insurance'?num(f.si):0,copay:f.payer==='Insurance'?num(f.copay):0,regDate:today(),regT:nowT()};
+    const p={uhid:nextNo('UH'),name,age,sex:f.sex,phone:'+91 '+phone.slice(0,5)+' '+phone.slice(5),city:f.city.trim(),idType:f.idType,idNo,payer:f.payer,insurer:f.payer==='Insurance'?f.insurer:'',tpa:f.payer==='Insurance'?f.tpa:'',policy:f.payer==='Insurance'?f.policy.trim():'',si:f.payer==='Insurance'?num(f.si):0,copay:f.payer==='Insurance'?num(f.copay):0,regDate:today(),regT:nowT()};
     if(f.payer==='Corporate')Object.assign(p,{corp:f.corp,empId:f.empId.trim(),rel:f.rel});if(f.payer==='Scheme')Object.assign(p,{scheme:f.scheme,schemeId:f.schemeId.trim()});
     S.patients.push(p);log('Patient registered',p.uhid,name);
     if(f.fee)createBill({type:'OP',uhid:p.uhid,items:[svcLine(tarOf('REG01'))],pays:[{mode:f.mode,amount:'FULL',ref:f.ref}]});
