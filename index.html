@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hospital billing system</title>
+<meta name="claude:search" content="A working hospital billing system in the style of an HIS billing module. Register patients, raise OP, emergency, diagnostics and pharmacy bills, run in-patient accounts to discharge, track TPA insurance and government scheme claims, bill corporates on credit with monthly invoices, close cash shifts, download PDF bills and read MIS reports. Navy and white desk layout with a live bed board and sample data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="tr">
+    <div class="brand"><b>Hospital billing system</b><span id="hosp"></span></div>
+    <div class="who">
+      <label for="role">Signed in as</label>
+      <select id="role" data-ch="role"></select>
+      <span id="shiftchip" class="chip"></span>
+      <button type="button" id="signout" class="sm ghost" data-act="signout" hidden style="color:#fff;border-color:#2a4485">Sign out</button>
+    </div>
+  </div>
+  <nav id="nav" class="scroll" aria-label="Modules"></nav>
+</header>
+<main id="main"><p class="loading">Loading the billing desk…</p></main>
+<footer class="foot-note">Sample data: every patient, doctor, rate and amount here is fictional. Entries are saved in this browser only; use Masters → Settings &amp; backup to copy them out.</footer>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="access.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+# Hospital Billing System
+
+A working hospital billing system in the style of the billing module of a Hospital Information System (HIS). I built it as a hands-on portfolio project to learn the full patient billing cycle in a multispecialty hospital, from registration to discharge settlement, insurance claims and day-end cash reconciliation.
+
+**Live demo:** https://lonesoull.github.io/hospital-billing-system/
+
+The live demo asks for an **access code** on each device (ask me for one). It opens with sample patients, bills, admissions and claims, so every screen can be tried straight away. Everything runs in the browser; nothing to install.
+
+![Billing desk dashboard with bed board](docs/dashboard.png)
+
+## What it covers
+
+| Area | What you can do |
+|---|---|
+| Patient registration | UHID generation, duplicate check by name and mobile, ID proof, payer type (self, insurance/TPA, corporate, government scheme), registration fee with receipt |
+| OP billing | Consultation fees per doctor, free follow-up within the set period, investigations and procedures, discounts with reasons and limits |
+| Emergency billing | Triage (red / yellow / green), medico-legal case (MLC) marking, moving an unpaid ER bill into an IP account on admission |
+| Diagnostics billing | Laboratory and radiology billing with referring doctor |
+| Pharmacy billing | GST tax invoice at MRP with CGST/SGST split, HSN codes, batch and expiry, expired-batch blocking, stock control, medicine returns with refund, issue to in-patients |
+| In-patient billing | Admission to bed, daily bed / nursing / duty-doctor charges, ward-class rates, bed transfers, package days, charge posting by department, advances, interim bill, final bill, refund of excess advance, billing clearance |
+| TPA / insurance | Pre-authorization, queries, enhancement, final approval, settlement with TDS and disallowance; room-rent capping, proportionate deduction, non-payable items and co-pay applied automatically |
+| Government schemes | CMCHIS / PM-JAY beneficiary verification, package-based pre-auth and claim, zero collection from beneficiary, hospital write-off above package |
+| Corporate credit | Agreed corporate discount, credit billing, authorization letter and limit for admissions, monthly invoices, payment matching with TDS, overdue tracking |
+| Payments | Cash, card, UPI, cheque and online transfer, split payments, reference numbers enforced for non-cash modes |
+| Cashier day-end | Cash shifts with opening float, expected collection by mode, denomination count, variance with remarks, cash report to Accounts (PDF) |
+| Reports & MIS | Daily collection, department revenue, census (admissions, discharges, average length of stay, bed occupancy), discounts, refunds and cancellations, outstanding dues and deposit coverage, corporate receivables, TPA and scheme receivable ageing, pharmacy stock and expiry; download as CSV for Excel |
+| Controls & audit | Billing Executive, Cashier and Billing Supervisor roles; supervisor approval for large discounts, refunds, cancellations, charge reversals and rate changes; full audit log |
+| Documents | PDF download of OP / ER / diagnostics / pharmacy bills, interim and final IP bills, corporate invoices and cash reports |
+
+![In-patient account with running bill, insurer share and charge sheet](docs/ip-account.png)
+
+![TPA claim with room-rent capping and proportionate deduction](docs/tpa-claim.png)
+
+## A two-minute walkthrough
+
+1. **Dashboard:** see today's collection, the bed board and alerts.
+2. **TPA & schemes:** open the claim for *Revathi Selvam* (status "Final bill sent"), record the final approval.
+3. **In-patients:** open Revathi's account, generate the final bill, collect the 10% co-pay balance and issue the billing clearance.
+4. **OP billing:** bill *Ramesh Babu* (corporate patient) and see the corporate discount and credit applied.
+5. **Cashier:** count the cash drawer by denomination and close the shift, then download the cash report.
+
+Switch the role at the top to **Billing Supervisor** to approve refunds, cancellations and large discounts.
+
+## Notes
+
+- All patients, doctors, rates, package amounts and numbers are **fictional sample data** for practice.
+- GST rates and HSN codes are editable per item and should be checked against the current GST notification.
+- Access codes are checked in the browser against SHA-256 fingerprints in `access.js`; the readable codes are not in this repository. This is a front door for a demo, not security for real patient data. Remove a line from `access.js` to revoke a code.
+- Data is stored in the visitor's own browser (localStorage). Use *Masters → Settings & backup* to copy or restore it, or reset to sample data.
+- Built with plain HTML, CSS and JavaScript. PDFs are generated in the browser with [jsPDF](https://github.com/parallax/jsPDF) and [jsPDF-AutoTable](https://github.com/simonbengtsson/jsPDF-AutoTable), loaded on first use.
+
+## Project layout
+
+```
+index.html      page shell
+style.css       styles (light and dark)
+app.js          built script loaded by the page
+access.js       access-code fingerprints
+src/p1.js       data model, billing, IP, claim and corporate logic, sample data
+src/p2.js       screens
+src/p3.js       actions, forms, PDF export, routing
+build.sh        joins src/*.js into app.js
+docs/           screenshots
+```
+
+After editing anything in `src/`, run `./build.sh`.
